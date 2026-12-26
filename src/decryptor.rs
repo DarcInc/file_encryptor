@@ -26,12 +26,13 @@ use std::io::{Read, Write};
 use std::path::Path;
 use aes_gcm::aead::{Aead, KeyInit, consts::U12};
 use aes_gcm::{Aes256Gcm, Nonce};
-use rsa::{Pkcs1v15Encrypt, RsaPrivateKey};
+use rsa::PrivateKey;
+use rsa::sha2::Sha384;
 use rsa::traits::PublicKeyParts;
 use crate::encryptor::Encryptor;
 
 pub struct Decryptor {
-    private_key: RsaPrivateKey,
+    private_key: PrivateKey,
 }
 
 impl Decryptor {
@@ -42,7 +43,7 @@ impl Decryptor {
     /// AES-GCM authentication tag length in bytes.
     const TAG_SIZE: usize = 16;
 
-    pub fn new(private_key: RsaPrivateKey) -> Self {
+    pub fn new(private_key: PrivateKey) -> Self {
         Self { private_key }
     }
 
@@ -61,16 +62,19 @@ impl Decryptor {
     pub fn decrypt(&self, input: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
         let mut input_file = File::open(input)?;
 
-        // 1. Decrypt the header to recover the AES key and the base nonce.
+        // 1. Decrypt the header to recover the AES key and the base nonce.  The header is
+        //    512 bytes in size.
         let mut cipher_header = vec![0u8; self.private_key.size()];
         input_file.read_exact(&mut cipher_header)?;
 
-        let header = self.private_key.decrypt(Pkcs1v15Encrypt, &cipher_header)?;
+        let header = self.private_key.oaep_decrypt::<Sha384>(&cipher_header)?;
 
         if header.len() < Self::KEY_SIZE + Self::NONCE_SIZE {
             return Err(std::io::Error::other("encrypted header is too short").into());
         }
 
+        // From 0 to key_size bytes we have the AES key and from key_size bytes to key_size
+        // bytes + nonce we have the nonce.
         let key_bytes = &header[..Self::KEY_SIZE];
         let nonce_bytes = &header[Self::KEY_SIZE..Self::KEY_SIZE + Self::NONCE_SIZE];
 

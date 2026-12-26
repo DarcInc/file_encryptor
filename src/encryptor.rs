@@ -26,10 +26,12 @@ use std::io::{Read, Write};
 use std::path::Path;
 use aes_gcm::aead::{Aead, KeyInit, Key, Generate, consts::U12};
 use aes_gcm::{Aes256Gcm, Nonce};
-use rsa::{Pkcs1v15Encrypt, RsaPublicKey};
+use log::info;
+use rsa::PublicKey;
+use rsa::sha2::Sha384;
 
 pub struct Encryptor {
-    public_key: RsaPublicKey,
+    public_key: PublicKey,
 }
 
 impl Encryptor {
@@ -40,7 +42,7 @@ impl Encryptor {
     /// The first 8 bytes are random; the last 4 are the counter.
     pub(crate) const NONCE_COUNTER_OFFSET: usize = 8;
 
-    pub fn new(public_key: RsaPublicKey) -> Self {
+    pub fn new(public_key: PublicKey) -> Self {
         Self { public_key }
     }
 
@@ -64,16 +66,20 @@ impl Encryptor {
         // Start the per-chunk counter at zero.
         base_nonce.as_mut_slice()[Self::NONCE_COUNTER_OFFSET..]
             .copy_from_slice(&0u32.to_be_bytes());
-
-        let mut rng = rand::rng();
-
+        
         let mut header_data: Vec<u8> = Vec::new();
         header_data.extend_from_slice(data_key.as_slice());
         header_data.extend_from_slice(base_nonce.as_slice());
 
         let cipher_header =
-            self.public_key.encrypt(&mut rng, Pkcs1v15Encrypt, &header_data)?;
+            self.public_key.oaep_encrypt::<Sha384>(&header_data)?;
 
+        info!("Header data size {} cipher header size {}", header_data.len(), cipher_header.len());
+
+        // Encrypted data size (32 bytes for the AES key and 12 bytes for the nonce) is
+        // 44 bytes.  But encrypted into the header it is 512 bytes long.  When we read it
+        // back, we read the entire 512 byte block and extract both the nonce and the
+        // AES key.
         let mut output_file = File::create_new(output)?;
         output_file.write_all(cipher_header.as_slice())?;
 
