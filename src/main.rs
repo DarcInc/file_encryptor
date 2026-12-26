@@ -19,22 +19,27 @@
 // HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 
+use std::env;
 use clap::{Parser, Subcommand};
 use log::info;
 use std::path::PathBuf;
 use crate::decryptor::Decryptor;
 use crate::encryptor::Encryptor;
-use crate::key_manager::{load_private_key, load_public_key};
+use crate::key_manager::KeyManger;
+use crate::key_store::fs_key_store::FsKeyStore;
 
 mod encryptor;
 mod decryptor;
 mod key_manager;
+mod key_store;
 
 #[derive(Parser)]
 #[command(name = "file_encryptor")]
 struct Cli {
-     #[command(subcommand)]
+    dir: Option<PathBuf>,
+    #[command(subcommand)]
     command: Command,
 }
 
@@ -45,66 +50,55 @@ enum Command {
          key_name: String,
          input: PathBuf,
          output: PathBuf,
-         dir: Option<PathBuf>,
      },
      /// Decrypt a file using the key
     Decrypt { 
          key_name: String, 
          input: PathBuf,
          output: PathBuf,
-         dir: Option<PathBuf>,
      },
      /// Generate a new self-signed certificate
     GenKeys {
          #[arg(long)]
-         dir:  Option<PathBuf>, 
          name: String,
     },
-    ListKeys {
-        dir: Option<PathBuf>,
-    }
+    ListKeys,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     env_logger::init();
 
     let cli = Cli::parse();
+    let path = cli.dir.unwrap_or_else(|| env::home_dir().unwrap().join(".keystore"));
+
+    let key_store = FsKeyStore::new(&path)?;
+    let manager = KeyManger::new(&key_store);
 
     match cli.command {
         Command::Encrypt {
             key_name,
             input,
             output,
-            dir,
         } => {
             info!(
                 "Encrypting {:?} to {:?} using cert {:?}",
                 input, output, key_name
             );
-            let pubkey = load_public_key(dir, &key_name).expect("Should have encrypted");
-            let Some(pubkey) = pubkey else {
-                panic!("Failed to load public key");
-            };
+            let private_key = manager.load_key(&key_name).expect("Unable to load key");
+            let public_key = private_key.to_public_key();
 
-            let e = Encryptor::new(pubkey);
+            let e = Encryptor::new(public_key);
             let Ok(_encryption_result) = e.encrypt(input.as_path(), output.as_path()) else {
                 panic!("Failed to encrypt file");
             };
             Ok(())
         }
-        Command::Decrypt { key_name, input, output, dir } => {
+        Command::Decrypt { key_name, input, output } => {
             info!(
                 "Decrypting {:?} to {:?} using key {:?}",
                 input, output, key_name
             );
-
-            let Ok(private_key) = load_private_key(dir, &key_name) else {
-                panic!("Failed to load private key");
-            };
-
-            let Some(private_key) = private_key else {
-                panic!("No private key found");
-            };
+            let private_key = manager.load_key(&key_name).expect("Unable to load key");
 
             let d = Decryptor::new(private_key);
             let Ok(_decryption_result) = d.decrypt(input.as_path(), output.as_path()) else {
@@ -112,13 +106,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             Ok(())
         }
-        Command::GenKeys { dir, name } => {
+        Command::GenKeys {name } => {
             let key_pair = key_manager::generate_key()?;
-            key_manager::save_keys(key_pair, dir, &name)?;
+            manager.save_key(&key_pair, &name).expect("Failed to save new keys");
             Ok(())
         }
-        Command::ListKeys { dir }=> {
-            let keys = key_manager::list_keys(dir)?;
+        Command::ListKeys => {
+            let keys = manager.list_keys()?;
 
             for key in keys {
                 println!("{}", key);
