@@ -23,16 +23,17 @@
 use std::fs;
 use std::fs::exists;
 use std::path::PathBuf;
-use log::warn;
-use rsa::{RsaPrivateKey, RsaPublicKey};
+use log::{info, warn};
+use rsa::{PrivateKey, PublicKey};
 use rsa::pkcs8::{LineEnding, DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey};
 
 const DEFAULT_PATH : &str = ".encryptor/keys";
 const DEFAULT_KEY_SIZE : usize = 4096;
+const KEY_FILE_EXTENSION : &str = "key";
 
-pub fn generate_key() -> Result<RsaPrivateKey, Box<dyn std::error::Error>> {
+pub fn generate_key() -> Result<PrivateKey, Box<dyn std::error::Error>> {
     let mut rng = rand::rng();
-    Ok(RsaPrivateKey::new(&mut rng, DEFAULT_KEY_SIZE)?)
+    Ok(PrivateKey::new(&mut rng, DEFAULT_KEY_SIZE)?)
 }
 
 fn key_files(path : Option<PathBuf>, name : &str) -> Result<(PathBuf, PathBuf), Box<dyn std::error::Error>> {
@@ -46,7 +47,7 @@ fn key_files(path : Option<PathBuf>, name : &str) -> Result<(PathBuf, PathBuf), 
     Ok((private_key_path, public_key_path))
 }
 
-pub fn save_keys(keys : RsaPrivateKey, path : Option<PathBuf>, name : &str) -> Result<(), Box<dyn std::error::Error>> {
+pub fn save_keys(keys : PrivateKey, path : Option<PathBuf>, name : &str) -> Result<(), Box<dyn std::error::Error>> {
     let (private_key_path, public_key_path) = key_files(path, name)?;
 
     keys.write_pkcs8_pem_file(private_key_path, LineEnding::LF)?;
@@ -55,7 +56,7 @@ pub fn save_keys(keys : RsaPrivateKey, path : Option<PathBuf>, name : &str) -> R
     Ok(())
 }
 
-pub fn load_private_key(path : Option<PathBuf>, name : &str) -> Result<Option<RsaPrivateKey>, Box<dyn std::error::Error>> {
+pub fn load_private_key(path : Option<PathBuf>, name : &str) -> Result<Option<PrivateKey>, Box<dyn std::error::Error>> {
     let root_directory_path = path.unwrap_or(DEFAULT_PATH.into());
 
     if !exists(&root_directory_path)? {
@@ -69,11 +70,11 @@ pub fn load_private_key(path : Option<PathBuf>, name : &str) -> Result<Option<Rs
         return Ok(None);
     }
 
-    let private_key = RsaPrivateKey::read_pkcs8_pem_file(file_path)?;
+    let private_key = PrivateKey::read_pkcs8_pem_file(file_path)?;
     Ok(Some(private_key))
 }
 
-pub fn load_public_key(path : Option<PathBuf>, name : &str) -> Result<Option<RsaPublicKey>, Box<dyn std::error::Error>> {
+pub fn load_public_key(path : Option<PathBuf>, name : &str) -> Result<Option<PublicKey>, Box<dyn std::error::Error>> {
     let root_directory_path = path.unwrap_or(DEFAULT_PATH.into());
 
     if !exists(&root_directory_path)? {
@@ -87,8 +88,50 @@ pub fn load_public_key(path : Option<PathBuf>, name : &str) -> Result<Option<Rsa
         return Ok(None);
     }
 
-    let public_key = RsaPublicKey::read_public_key_pem_file(file_path)?;
+    let public_key = PublicKey::read_public_key_pem_file(file_path)?;
 
     Ok(Some(public_key))
+}
+
+pub fn list_keys(path : Option<PathBuf>) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let mut result : Vec<String> = vec![];
+
+    let root_directory_path = path.unwrap_or(DEFAULT_PATH.into());
+    if !exists(&root_directory_path)? {
+        warn!("Unable to find keys at path {:?}", root_directory_path);
+    } else {
+        for file in root_directory_path.read_dir()? {
+            if let Ok(file) = file {
+                let path = file.path();
+                let Some(name) = path.file_name() else {
+                    warn!("Invalid file name {:?}", file.file_name());
+                    continue;
+                };
+
+                let Some(name) = name.to_str() else {
+                    warn!("Invalid file name {:?}", file.file_name());
+                    continue;
+                };
+
+                let Some(extension) = path.extension() else {
+                    warn!("Invalid or missing extension for {:?}", file.path());
+                    continue;
+                };
+
+                let Some(extension) = extension.to_str() else {
+                    warn!("Invalid UTF8 encoding for {:?}", extension);
+                    continue;
+                };
+
+                info!("Found file {} with extension {}", name, extension);
+
+                if extension.eq(KEY_FILE_EXTENSION) && !name.ends_with("_pub.key") {
+                    result.push(name.to_string());
+                }
+            }
+        }
+    }
+
+    Ok(result)
 }
 

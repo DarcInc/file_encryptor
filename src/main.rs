@@ -60,6 +60,9 @@ enum Command {
          dir:  Option<PathBuf>, 
          name: String,
     },
+    ListKeys {
+        dir: Option<PathBuf>,
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -112,6 +115,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Command::GenKeys { dir, name } => {
             let key_pair = key_manager::generate_key()?;
             key_manager::save_keys(key_pair, dir, &name)?;
+            Ok(())
+        }
+        Command::ListKeys { dir }=> {
+            let keys = key_manager::list_keys(dir)?;
+
+            for key in keys {
+                println!("{}", key);
+            }
             Ok(())
         }
     }

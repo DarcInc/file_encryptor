@@ -5,8 +5,9 @@ edition = "2024"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
-env_logger = "0.11.11"
-log = "0.4.33"
-rsa = { version = "0.10.0-rc.18", features = ["default", "crypto-common", "getrandom", "std"] }
+env_logger = "0.11.13"
+log = "0.4.35"
+rsa = { version = "0.10", features = ["default", "getrandom", "std"] }
 aes-gcm = "0.11"
-rand = "0.10.2"
+rand = "0.10"
+
