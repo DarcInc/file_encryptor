@@ -20,15 +20,15 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-use std::error::Error;
-use std::fs::File;
-use std::io::{Read, Write};
-use std::path::Path;
-use aes_gcm::aead::{Aead, KeyInit, Key, Generate, consts::U12};
+use aes_gcm::aead::{Aead, Generate, Key, KeyInit, consts::U12};
 use aes_gcm::{Aes256Gcm, Nonce};
 use log::info;
 use rsa::PublicKey;
 use rsa::sha2::Sha384;
+use std::error::Error;
+use std::fs::File;
+use std::io::{Read, Write};
+use std::path::Path;
 
 pub struct Encryptor {
     public_key: PublicKey,
@@ -66,15 +66,18 @@ impl Encryptor {
         // Start the per-chunk counter at zero.
         base_nonce.as_mut_slice()[Self::NONCE_COUNTER_OFFSET..]
             .copy_from_slice(&0u32.to_be_bytes());
-        
+
         let mut header_data: Vec<u8> = Vec::new();
         header_data.extend_from_slice(data_key.as_slice());
         header_data.extend_from_slice(base_nonce.as_slice());
 
-        let cipher_header =
-            self.public_key.oaep_encrypt::<Sha384>(&header_data)?;
+        let cipher_header = self.public_key.oaep_encrypt::<Sha384>(&header_data)?;
 
-        info!("Header data size {} cipher header size {}", header_data.len(), cipher_header.len());
+        info!(
+            "Header data size {} cipher header size {}",
+            header_data.len(),
+            cipher_header.len()
+        );
 
         // Encrypted data size (32 bytes for the AES key and 12 bytes for the nonce) is
         // 44 bytes.  But encrypted into the header it is 512 bytes long.  When we read it
