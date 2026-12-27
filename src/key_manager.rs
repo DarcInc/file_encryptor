@@ -20,34 +20,38 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-use rsa::PrivateKey;
-use rsa::pkcs8::{LineEnding, DecodePrivateKey, EncodePrivateKey};
 use crate::key_store::KeyStore;
+use rsa::PrivateKey;
+use rsa::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding};
 
-const DEFAULT_KEY_SIZE : usize = 4096;
+const DEFAULT_KEY_SIZE: usize = 4096;
 
 pub fn generate_key() -> Result<PrivateKey, Box<dyn std::error::Error>> {
     let mut rng = rand::rng();
     Ok(PrivateKey::new(&mut rng, DEFAULT_KEY_SIZE)?)
 }
 
-pub struct KeyManger<T : KeyStore + Clone> {
-    store : T,
+pub struct KeyManger<T: KeyStore + Clone> {
+    store: T,
 }
 
-impl<T : KeyStore + Clone> KeyManger<T> {
-    pub fn new(store : &T) -> Self {
+impl<T: KeyStore + Clone> KeyManger<T> {
+    pub fn new(store: &T) -> Self {
         Self {
-            store : store.clone(),
+            store: store.clone(),
         }
     }
 
-    pub fn load_key(&self, name : &str) -> Result<PrivateKey, Box<dyn std::error::Error>> {
+    pub fn load_key(&self, name: &str) -> Result<PrivateKey, Box<dyn std::error::Error>> {
         let private_key_data = self.store.read_key(name)?;
         Ok(PrivateKey::from_pkcs8_pem(&private_key_data)?)
     }
 
-    pub fn save_key(&self, pkey : &PrivateKey, name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn save_key(
+        &self,
+        pkey: &PrivateKey,
+        name: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let zeroing_string = pkey.to_pkcs8_pem(LineEnding::LF)?;
         Ok(self.store.write_key(name, zeroing_string.as_str())?)
     }
@@ -56,4 +60,3 @@ impl<T : KeyStore + Clone> KeyManger<T> {
         self.store.list_keys()
     }
 }
-

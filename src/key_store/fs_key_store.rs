@@ -21,16 +21,16 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 
+use crate::key_store::KeyStore;
+use log::{info, warn};
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 use std::fs;
-use std::fs::{create_dir_all, exists, Permissions};
+use std::fs::{Permissions, create_dir_all, exists};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use log::{info, warn};
-use crate::key_store::KeyStore;
 
-const KEY_FILE_EXTENSION : &str = "key";
+const KEY_FILE_EXTENSION: &str = "key";
 
 /// The KeyStore implementation that returns keys stored on the file system.
 pub struct FsKeyStore {
@@ -50,17 +50,25 @@ impl Display for FsKeyStoreError {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
             FsKeyStoreError::NoSuchDirectory(dir) => {
-                write!(f, "No keystore directory: {}", dir.to_str().unwrap_or("<invalid path>"))
-            },
+                write!(
+                    f,
+                    "No keystore directory: {}",
+                    dir.to_str().unwrap_or("<invalid path>")
+                )
+            }
             FsKeyStoreError::KeyStoreReadError(dir) => {
-                write!(f, "Failed to read keystore directory: {}", dir.to_str().unwrap_or("<invalid path>"))
-            },
+                write!(
+                    f,
+                    "Failed to read keystore directory: {}",
+                    dir.to_str().unwrap_or("<invalid path>")
+                )
+            }
             FsKeyStoreError::KeyStoreFileReadError(original) => {
                 write!(f, "Failed to read keystore file: {:?}", original)
-            },
+            }
             FsKeyStoreError::FileNotFoundError(file_path) => {
                 write!(f, "Key file does not exit {:?}", file_path)
-            },
+            }
             FsKeyStoreError::KeystoreCrationFailed(dir) => {
                 write!(f, "Unable to create keystore at {:?}", dir)
             }
@@ -68,50 +76,52 @@ impl Display for FsKeyStoreError {
     }
 }
 
-impl Error for FsKeyStoreError {
-
-}
+impl Error for FsKeyStoreError {}
 
 impl FsKeyStore {
     /// Create a new FsKeyStore with a given path.  At this point the path does not need to exist.
     /// If we write a new key to the store, we'll create the path, as necessary.
-    pub fn new(root : &PathBuf) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn new(root: &PathBuf) -> Result<Self, Box<dyn std::error::Error>> {
         Ok(Self {
-            root_directory : root.clone(),
+            root_directory: root.clone(),
         })
     }
 
     fn check_key_store_path(&self) -> Result<(), FsKeyStoreError> {
-        match exists(&self.root_directory)  {
+        match exists(&self.root_directory) {
             Ok(result) if result => Ok(()),
-            Ok(_) => Err(FsKeyStoreError::NoSuchDirectory(self.root_directory.clone())),
+            Ok(_) => Err(FsKeyStoreError::NoSuchDirectory(
+                self.root_directory.clone(),
+            )),
             Err(err) => Err(FsKeyStoreError::KeyStoreFileReadError(Box::new(err))),
         }
     }
 
     fn ensure_keystore_path(&self) -> Result<(), FsKeyStoreError> {
-        match exists(&self.root_directory)  {
+        match exists(&self.root_directory) {
             Ok(result) if result => Ok(()),
-            Ok(_) => {
-                match create_dir_all(&self.root_directory) {
-                    Ok(_) => {
-                        match fs::set_permissions(&self.root_directory, Permissions::from_mode(0o700)) {
-                            Ok(_) => Ok(()),
-                            Err(_) => Err(FsKeyStoreError::KeystoreCrationFailed(self.root_directory.clone())),
-                        }
-                    },
-                    _ => Err(FsKeyStoreError::KeystoreCrationFailed(self.root_directory.clone()))
+            Ok(_) => match create_dir_all(&self.root_directory) {
+                Ok(_) => {
+                    match fs::set_permissions(&self.root_directory, Permissions::from_mode(0o700)) {
+                        Ok(_) => Ok(()),
+                        Err(_) => Err(FsKeyStoreError::KeystoreCrationFailed(
+                            self.root_directory.clone(),
+                        )),
+                    }
                 }
+                _ => Err(FsKeyStoreError::KeystoreCrationFailed(
+                    self.root_directory.clone(),
+                )),
             },
             Err(err) => Err(FsKeyStoreError::KeyStoreFileReadError(Box::new(err))),
         }
     }
 
-    fn check_key_file_exists(&self, file_path : &PathBuf) -> Result<(), FsKeyStoreError> {
+    fn check_key_file_exists(&self, file_path: &PathBuf) -> Result<(), FsKeyStoreError> {
         match exists(file_path) {
             Ok(result) if result => Ok(()),
             Ok(_) => Err(FsKeyStoreError::FileNotFoundError(file_path.clone())),
-            Err(err) => Err(FsKeyStoreError::KeyStoreFileReadError(Box::new(err)))
+            Err(err) => Err(FsKeyStoreError::KeyStoreFileReadError(Box::new(err))),
         }
     }
 
@@ -127,31 +137,30 @@ impl FsKeyStore {
         fs::set_permissions(file_path, Permissions::from_mode(0o400))?;
         Ok(())
     }
-
 }
 
 impl Clone for FsKeyStore {
     fn clone(&self) -> Self {
         Self {
-            root_directory : self.root_directory.clone(),
+            root_directory: self.root_directory.clone(),
         }
     }
 }
 
 impl KeyStore for FsKeyStore {
     fn list_keys(&self) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-        let mut result : Vec<String> = vec![];
+        let mut result: Vec<String> = vec![];
 
         self.check_key_store_path()?;
 
         let Ok(_) = self.root_directory.read_dir() else {
             warn!("Failed to read the contents of {:?}", self.root_directory);
-            return Err(Box::new(FsKeyStoreError::KeyStoreReadError(self.root_directory.clone())));
+            return Err(Box::new(FsKeyStoreError::KeyStoreReadError(
+                self.root_directory.clone(),
+            )));
         };
 
-
         for file in self.root_directory.read_dir()? {
-
             if let Ok(file) = file {
                 let path = file.path();
                 let Some(name) = path.file_stem() else {
@@ -180,20 +189,22 @@ impl KeyStore for FsKeyStore {
                     result.push(name.to_string());
                 }
             }
-        };
+        }
 
         Ok(result)
     }
 
-
     fn read_key(&self, key_name: &str) -> Result<String, Box<dyn Error>> {
-        let file_path = self.root_directory.join(format!("{}.{}", key_name, KEY_FILE_EXTENSION));
+        let file_path = self
+            .root_directory
+            .join(format!("{}.{}", key_name, KEY_FILE_EXTENSION));
         self.read_key_data(&file_path)
     }
 
     fn write_key(&self, key_name: &str, data: &str) -> Result<(), Box<dyn Error>> {
-        let file_path = self.root_directory.join(format!("{}.{}", key_name, KEY_FILE_EXTENSION));
+        let file_path = self
+            .root_directory
+            .join(format!("{}.{}", key_name, KEY_FILE_EXTENSION));
         self.write_key_data(&file_path, data)
     }
-
 }

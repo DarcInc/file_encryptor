@@ -21,17 +21,17 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 
-use std::env;
-use clap::{Parser, Subcommand};
-use log::info;
-use std::path::PathBuf;
 use crate::decryptor::Decryptor;
 use crate::encryptor::Encryptor;
 use crate::key_manager::KeyManger;
 use crate::key_store::fs_key_store::FsKeyStore;
+use clap::{Parser, Subcommand};
+use log::info;
+use std::env;
+use std::path::PathBuf;
 
-mod encryptor;
 mod decryptor;
+mod encryptor;
 mod key_manager;
 mod key_store;
 
@@ -45,22 +45,22 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-     /// Encrypt a file using the certificate
-    Encrypt { 
-         key_name: String,
-         input: PathBuf,
-         output: PathBuf,
-     },
-     /// Decrypt a file using the key
-    Decrypt { 
-         key_name: String, 
-         input: PathBuf,
-         output: PathBuf,
-     },
-     /// Generate a new self-signed certificate
+    /// Encrypt a file using the certificate
+    Encrypt {
+        key_name: String,
+        input: PathBuf,
+        output: PathBuf,
+    },
+    /// Decrypt a file using the key
+    Decrypt {
+        key_name: String,
+        input: PathBuf,
+        output: PathBuf,
+    },
+    /// Generate a new self-signed certificate
     GenKeys {
-         #[arg(long)]
-         name: String,
+        #[arg(long)]
+        name: String,
     },
     ListKeys,
 }
@@ -69,7 +69,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     env_logger::init();
 
     let cli = Cli::parse();
-    let path = cli.dir.unwrap_or_else(|| env::home_dir().unwrap().join(".keystore"));
+    let path = cli
+        .dir
+        .unwrap_or_else(|| env::home_dir().unwrap().join(".keystore"));
 
     let key_store = FsKeyStore::new(&path)?;
     let manager = KeyManger::new(&key_store);
@@ -93,7 +95,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             Ok(())
         }
-        Command::Decrypt { key_name, input, output } => {
+        Command::Decrypt {
+            key_name,
+            input,
+            output,
+        } => {
             info!(
                 "Decrypting {:?} to {:?} using key {:?}",
                 input, output, key_name
@@ -106,9 +112,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             Ok(())
         }
-        Command::GenKeys {name } => {
+        Command::GenKeys { name } => {
             let key_pair = key_manager::generate_key()?;
-            manager.save_key(&key_pair, &name).expect("Failed to save new keys");
+            manager
+                .save_key(&key_pair, &name)
+                .expect("Failed to save new keys");
             Ok(())
         }
         Command::ListKeys => {

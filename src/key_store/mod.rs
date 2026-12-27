@@ -27,6 +27,6 @@ use std::error::Error;
 
 pub trait KeyStore {
     fn list_keys(&self) -> Result<Vec<String>, Box<dyn Error>>;
-    fn read_key(&self, key_name : &str) -> Result<String, Box<dyn Error>>;
+    fn read_key(&self, key_name: &str) -> Result<String, Box<dyn Error>>;
     fn write_key(&self, key_name: &str, data: &str) -> Result<(), Box<dyn Error>>;
 }
